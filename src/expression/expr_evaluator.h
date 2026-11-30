@@ -128,16 +128,24 @@ MPR_INLINE static int _max(int a, int b)
 MPR_INLINE static int _newest_val_idx(mpr_value *vals, int num_vals, int inst_idx)
 {
     int i, newest_idx = 0;
+    mpr_time newest = mpr_value_get_time(vals[0], inst_idx, 0);
     for (i = 1; i < num_vals; i++) {
+        mpr_time t = mpr_value_get_time(vals[i], inst_idx, 0);
+        int res = mpr_time_cmp(newest, t);
 #if TRACE_EVAL
         mpr_time_print(mpr_value_get_time(vals[newest_idx], inst_idx, 0));
-        printf(" : ");
+        if (res < 0)
+            printf(" < ");
+        else if (res > 0)
+            printf(" > ");
+        else
+            printf(" = ");
         mpr_time_print(mpr_value_get_time(vals[i], inst_idx, 0));
         printf("\n");
 #endif
-        if (mpr_time_cmp(mpr_value_get_time(vals[newest_idx], inst_idx, 0),
-                         mpr_value_get_time(vals[i], inst_idx, 0)) < 0) {
+        if (res < 0) {
             newest_idx = i;
+            newest = t;
         }
     }
     return newest_idx;
@@ -157,7 +165,7 @@ int mpr_expr_eval(mpr_expr expr, ebuffer buff, mpr_value *v_in, mpr_value *v_var
     etoken_t *tok = stk->tokens, *end = tok + stk->num_tokens, *init = tok + stk->init_offset;
     int dp = -1, sp = -stk->vec_len, status = 1 | EXPR_EVAL_DONE;
     /* Note: signal, history, and vector reduce are currently limited to 255 tokens here */
-    uint8_t alive = 1, muted = 0, found_null = 0, cache = 0, vlen = stk->vec_len;
+    uint8_t alive = 1, muted = 0, found_null = 0, reducing_inst = 0, vlen = stk->vec_len;
     uint8_t hist_offset = 0, sig_offset = 0, vec_offset = 0;
     mpr_value x = NULL;
     mpr_time then;
@@ -367,10 +375,9 @@ int mpr_expr_eval(mpr_expr expr, ebuffer buff, mpr_value *v_in, mpr_value *v_var
                     }
                 }
 
-                /* If no instance idx is cached this means that this expression contains a
-                 * non-reducing reference to the variable x, and that mpr_expr_eval() should be
+                /* This reference to the variable x is non-reducing and mpr_expr_eval() should be
                  * called again for each instance. Thus we remove the EVAL_DONE flag from status. */
-                if (!cache)
+                if (!reducing_inst)
                     status &= ~EXPR_EVAL_DONE;
             }
             else if (tok->var.idx >= 0 && tok->var.idx < expr->num_vars) {
@@ -862,7 +869,7 @@ int mpr_expr_eval(mpr_expr expr, ebuffer buff, mpr_value *v_in, mpr_value *v_var
                     /* cache previous instance idx */
                     INCR_STACK_PTR(1);
                     vals[sp].i = inst_idx;
-                    ++cache;
+                    ++reducing_inst;
 #if TRACE_EVAL
                     printf("Caching instance idx %d on the eval stack: ", inst_idx);
                     evalue_print(vals + sp, times[dp], MPR_INT32, 1, dp);
@@ -967,7 +974,7 @@ int mpr_expr_eval(mpr_expr expr, ebuffer buff, mpr_value *v_in, mpr_value *v_var
                             }
                             INCR_STACK_PTR(-1);
                         }
-                        --cache;
+                        --reducing_inst;
                     }
                     break;
                 }
