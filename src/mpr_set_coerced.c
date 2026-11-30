@@ -1,6 +1,28 @@
 #include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
 #include <mapper/mapper.h>
 #include "mpr_type.h"
+
+static int get_bool_from_str(const char *str)
+{
+    int tempb = -1;
+    if (str && *str) {
+        if (isdigit(str[0]))
+            tempb = atoi(str) != 0;
+        else {
+            if (str[0] == 'T' || str[0] == 't') {
+                if (0 == str[1] || !strcmp(str+1, "rue") || !strcmp(str+1, "RUE"))
+                    tempb = 1;
+            }
+            else if (str[0] == 'F' || str[0] == 'f') {
+                if (0 == str[1] || !strcmp(str+1, "alse") || !strcmp(str+1, "ALSE"))
+                    tempb = 0;
+            }
+        }
+    }
+    return tempb;
+}
 
 /* Helper for setting property value from different data types */
 int mpr_set_coerced(int src_len, mpr_type src_type, const void *src_val,
@@ -172,11 +194,13 @@ int mpr_set_coerced(int src_len, mpr_type src_type, const void *src_val,
                 case MPR_STR: {
                     if (src_len == 1) {
                         const char *srcs = (const char*)src_val;
-                        tempb = srcs[0] == 'T' || srcs[0] == 't';
-                        for (i = 0; i < dst_len; i++) {
-                            if (tempb != dstb[i]) {
-                                dstb[i] = tempb;
-                                modified = 1;
+                        tempb = get_bool_from_str(srcs);
+                        if (tempb != -1) {
+                            for (i = 0; i < dst_len; i++) {
+                                if (tempb != dstb[i]) {
+                                    dstb[i] = tempb;
+                                    modified = 1;
+                                }
                             }
                         }
                     }
@@ -185,8 +209,8 @@ int mpr_set_coerced(int src_len, mpr_type src_type, const void *src_val,
                         for (i = 0, j = 0; i < dst_len; i++, j++) {
                             if (j >= src_len)
                                 j = 0;
-                            tempb = (srcs[j][0] == 'T' || srcs[j][0] == 't');
-                            if (tempb != dstb[i]) {
+                            tempb = get_bool_from_str(srcs[j]);
+                            if (tempb!= -1 && tempb != dstb[i]) {
                                 dstb[i] = tempb;
                                 modified = 1;
                             }
@@ -194,6 +218,8 @@ int mpr_set_coerced(int src_len, mpr_type src_type, const void *src_val,
                     }
                     break;
                 }
+                default:
+                    return -1;
             }
             break;
         }

@@ -36,7 +36,7 @@ const static_prop_t static_props[] = {
     { "@linked",        0, MPR_STR },   /* MPR_PROP_LINKED */
     { "@max",           0, 'n' },       /* MPR_PROP_MAX */
     { "@min",           0, 'n' },       /* MPR_PROP_MIN */
-    { "@muted",         1, 'n' },       /* MPR_PROP_MUTED */
+    { "@muted",         1, MPR_BOOL },  /* MPR_PROP_MUTED */
     { "@name",          1, MPR_STR },   /* MPR_PROP_NAME */
     { "@num_inst",      1, MPR_INT32 }, /* MPR_PROP_NUM_INST */
     { "@num_maps",      2, MPR_INT32 }, /* MPR_PROP_NUM_MAPS */
