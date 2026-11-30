@@ -34,6 +34,7 @@ typedef struct _mpr_value
     float period;               /*!< Estimate of the update rate of this value. */
     float jitter;               /*!< Estimate of the timing jitter of this value. */
     mpr_time t_last;
+    int latest;                 /*!< Index of latest instance to be modified. */
 } mpr_value_t;
 
 MPR_INLINE static int _min(int a, int b) { return a < b ? a : b; }
@@ -47,6 +48,7 @@ mpr_value mpr_value_new(unsigned int vlen, mpr_type type, unsigned int mlen, uns
         type = MPR_INT32;
     mpr_value_realloc(v, vlen, type, mlen, num_inst, 0);
     v->period = -1;
+    v->latest = -1;
     return v;
 }
 
@@ -211,24 +213,9 @@ int mpr_value_remove_inst(mpr_value v, unsigned int idx)
     --v->num_inst;
     assert(v->num_inst >= 0);
     v->inst = realloc(v->inst, sizeof(mpr_value_buffer_t) * v->num_inst);
+    if (v->latest == idx)
+        v->latest = -1;
     return v->num_inst;
-}
-
-void mpr_value_reset_inst(mpr_value v, unsigned int idx, mpr_time t)
-{
-    mpr_value_buffer b;
-    RETURN_UNLESS(v->inst && idx < v->num_inst);
-    b = &v->inst[idx];
-    memset(b->samps, 0, v->mlen * v->vlen * mpr_type_get_size(v->type));
-    /* store the reset time at idx 0 */
-    memset(b->times, 0, v->mlen * sizeof(mpr_time));
-    memcpy(b->times, &t, sizeof(mpr_time));
-    mpr_bitflags_clear(b->known);
-
-    if (b->pos >= 0)
-        --v->num_active_inst;
-    b->pos = -1;
-    b->full = 0;
 }
 
 static void update_timing_stats(mpr_value v, mpr_time t)
@@ -252,12 +239,37 @@ static void update_timing_stats(mpr_value v, mpr_time t)
     }
 }
 
+void mpr_value_reset_inst(mpr_value v, unsigned int idx, mpr_time t)
+{
+    mpr_value_buffer b;
+    RETURN_UNLESS(v->inst && idx < v->num_inst);
+    b = &v->inst[idx];
+    memset(b->samps, 0, v->mlen * v->vlen * mpr_type_get_size(v->type));
+    /* store the reset time at idx 0 */
+    memset(b->times, 0, v->mlen * sizeof(mpr_time));
+    memcpy(b->times, &t, sizeof(mpr_time));
+    mpr_bitflags_clear(b->known);
+
+    if (b->pos >= 0) {
+        --v->num_active_inst;
+//        update_timing_stats(v, t);
+        v->latest = idx;
+    }
+    b->pos = -1;
+    b->full = 0;
+}
+
 void mpr_value_get_timing_stats(mpr_value v, float *period, float *jitter)
 {
     if (period)
         *period = v->period;
     if (jitter)
         *jitter = v->jitter;
+}
+
+int mpr_value_get_latest_idx(mpr_value v)
+{
+    return v->latest;
 }
 
 void* mpr_value_get_value(mpr_value v, unsigned int inst_idx, int hist_idx)
@@ -424,6 +436,7 @@ int mpr_value_set_next_coerced(mpr_value v, unsigned int inst_idx, unsigned int 
     return status;
 }
 
+/* does not currently handle MPR_NOW timetag */
 void mpr_value_set_time(mpr_value v, unsigned int inst_idx, int hist_idx, mpr_time t)
 {
     mpr_value_buffer b = GET_BUFFER();
@@ -431,8 +444,10 @@ void mpr_value_set_time(mpr_value v, unsigned int inst_idx, int hist_idx, mpr_ti
     if (idx < 0)
         idx += v->mlen;
     memcpy(&b->times[idx], &t, sizeof(mpr_time));
-    if (0 == hist_idx)
+    if (0 == hist_idx) {
         update_timing_stats(v, t);
+        v->latest = inst_idx;
+    }
 }
 
 int mpr_value_cmp(mpr_value v, unsigned int inst_idx, int hist_idx, const void *ptr)
@@ -457,6 +472,7 @@ void mpr_value_incr_idx(mpr_value v, unsigned int inst_idx, mpr_time t)
         b->full |= 1;
     }
     update_timing_stats(v, t);
+    v->latest = inst_idx;
 }
 
 void mpr_value_decr_idx(mpr_value v, unsigned int inst_idx)

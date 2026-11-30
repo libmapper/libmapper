@@ -34,6 +34,8 @@ void mpr_value_reset_inst(mpr_value v, unsigned int inst_idx, mpr_time t);
 
 int mpr_value_remove_inst(mpr_value v, unsigned int inst_idx);
 
+int mpr_value_get_latest_idx(mpr_value v);
+
 void* mpr_value_get_value(mpr_value v, unsigned int inst_idx, int hist_idx);
 
 int mpr_value_get_has_value(mpr_value v, unsigned int inst_idx);
