@@ -46,7 +46,7 @@ double total_elapsed_time = 0;
 /* ensure size of this array is sufficient for number of subexpression in each expression below */
 uint8_t subexpr_starts[10];
 
-mpr_time time_in = {0, 0}, time_out = {0, 0};
+mpr_time time_in = {0, 0}, time_out = {0, 0}, time_tmp;
 
 /* evaluation buffer */
 mpr_expr_eval_buffer eval_buff = 0;
@@ -334,6 +334,8 @@ int parse_and_eval(int expectation, int check_val, int exp_updates,
             default:
                 assert(0);
         }
+        /* increment timestamp slightly for tests that require comparison between sources */
+        ++time_in.frac;
     }
     mlen = mpr_expr_get_dst_mlen(e, 0);
     mpr_value_realloc(outh, dst_len, dst_type, mlen, 1, 1);
@@ -430,6 +432,8 @@ int parse_and_eval(int expectation, int check_val, int exp_updates,
                 default:
                     assert(0);
             }
+            /* increment timestamp slightly for tests that require comparison between sources */
+            ++time_in.frac;
         }
         status = mpr_expr_eval(e, eval_buff, inh, user_vars, outh, &time_in, time_next, 0);
         if (status & EXPR_UPDATE) {
@@ -1811,16 +1815,17 @@ int run_tests()
     lens[0] = 1;
     lens[1] = 2;
     setup_test_multisource(2, types, lens, MPR_FLT, 2);
-    expect_flt[0] = expect_flt[1] = src_flt[0];
+    expect_flt[0] = src_int[0];
+    expect_flt[1] = src_int[1];
     if (parse_and_eval(PARSE_SUCCESS | EVAL_SUCCESS, 1, iterations, 1, 6))
         return 1;
 
     /* 137) Use latest source of a convergent map (shorthand) */
     set_expr_str("y=x$$ + (t_x$$ - t_x);");
-    types[0] = MPR_FLT;
-    types[1] = MPR_INT32;
-    lens[0] = 1;
-    lens[1] = 2;
+    types[0] = MPR_INT32;
+    types[1] = MPR_FLT;
+    lens[0] = 2;
+    lens[1] = 1;
     setup_test_multisource(2, types, lens, MPR_FLT, 2);
     expect_flt[0] = expect_flt[1] = src_flt[0];
     if (parse_and_eval(PARSE_SUCCESS | EVAL_SUCCESS, 1, iterations, 1, 6))
@@ -2172,7 +2177,7 @@ int main(int argc, char **argv)
     }
 
     for (i = 0; i < MAX_SRC_ARRAY_LEN; i++)
-        inh[i] = mpr_value_new(1, MPR_INT32, 1, 0);
+        inh[i] = mpr_value_new(1, MPR_INT32, 1, 1);
     outh = mpr_value_new(1, MPR_INT32, 1, 0);
     time_next = mpr_value_new(1, MPR_DBL, 1, 0);
     for (i = 0; i < MAX_VARS; i++)
