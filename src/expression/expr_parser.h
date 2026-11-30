@@ -83,7 +83,7 @@ int push_vfn_token(estack op, estack out, etoken tok, expr_var_t *vars, int *p_n
     for (i = 0; i < memory; i++) {
         /* add assignment token */
         newtok.toktype = TOK_ASSIGN;
-        if (i == 0)
+        if (i == 0 && VFN_DIFF != tok->fn.idx && VFN_DIFF2 != tok->fn.idx)
             newtok.toktype |= ASSIGN_KEEP_ARG;
         newtok.var.idx = num_var;
 #if TRACE_PARSE
@@ -103,6 +103,11 @@ int push_vfn_token(estack op, estack out, etoken tok, expr_var_t *vars, int *p_n
     if (memory > 1) {
         newtok.toktype = TOK_SP_ADD;
         newtok.lit.val.i = memory - 1;
+        estack_push(op, &newtok);
+    }
+    else if (VFN_DIFF == tok->fn.idx || VFN_DIFF2 == tok->fn.idx) {
+        newtok.toktype = TOK_SP_ADD;
+        newtok.lit.val.i = 1;
         estack_push(op, &newtok);
     }
     if (vfn_tbl[tok->fn.idx].len) {

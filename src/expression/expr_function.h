@@ -447,22 +447,19 @@ SLERP_QFUNC(qslerpd, double, d)
 /* TODO: consider merits of adding an `accum` function. */
 
 #define DIFF_VFUNC(NAME, TYPE, T)                   \
-static void NAME(evalue out, uint8_t *dim, int inc) \
+static void NAME(evalue old, uint8_t *dim, int inc) \
 {                                                   \
-    evalue mem = out + inc;                         \
-    evalue new = mem + inc;                         \
+    evalue new = old + inc;                         \
     uint8_t i;                                      \
     for (i = 0; i < dim[0]; i++) {                  \
-        out[i].T = new[i].T - mem[i].T;             \
-        /* store current value of `new` */          \
-        mem[i].T = new[i].T;                        \
+        old[i].T = new[i].T - old[i].T;             \
     }                                               \
 }
 DIFF_VFUNC(vdiffi, int, i)
 DIFF_VFUNC(vdifff, float, f)
 DIFF_VFUNC(vdiffd, double, d)
 
-/* the edge functions detect rising and falling egdes:
+/* the edge functions detect rising and falling edges:
  *  old     new     output  description
  *  0       0       0       no change
  *  0       1       1       rising edge
@@ -730,8 +727,8 @@ static struct {
     { "maxmin",  3, 0, 0, 0, vmaxmini, vmaxminf, vmaxmind },
     { "sumnum",  3, 0, 0, 0, vsumnumi, vsumnumf, vsumnumd },
     { "angle",   2, 0, 1, 2, 0,        vanglef,  vangled  },
-    { "diff",    3, 2, 0, 0, vdiffi,   vdifff,   vdiffd   },
-    { "diff2",   3, 2, 0, 0, vdiffi,   vdifff,   vdiffd   },
+    { "diff",    2, 1, 0, 0, vdiffi,   vdifff,   vdiffd   },
+    { "diff2",   2, 1, 0, 0, vdiffi,   vdifff,   vdiffd   },
     { "dot",     2, 0, 1, 0, vdoti,    vdotf,    vdotd    },
     { "edge",    3, 2, 0, 0, vedgei,   vedgef,   vedged   },
     { "index",   2, 0, 1, 0, vindexi,  vindexf,  vindexd  },

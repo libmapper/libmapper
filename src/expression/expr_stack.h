@@ -824,7 +824,7 @@ static etoken estack_check_type(estack stk, expr_var_t *vars, int enable_optimiz
                 depth = arity;
                 break;
         }
-        estack_promote_tokens(stk, i, type, 0);
+        estack_promote_tokens(stk, i, type, vec_len);
         while (--i >= 0) {
             int j = i;
             if (TOK_LOOP_END == tokens[i].toktype && tokens[i].ctl.flags & RT_VECTOR)

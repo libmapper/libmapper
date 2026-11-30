@@ -1938,10 +1938,11 @@ int run_tests()
     }
 
     /* 149) derivative with prime notation */
-    set_expr_str("a = a + 2; y = a.diff() + diff(a) + a';");
-    setup_test(MPR_FLT, 1, MPR_FLT, 1);
+    set_expr_str("a = a + [2,3]; y = a.diff() + diff(a) + a';");
+    setup_test(MPR_FLT, 2, MPR_FLT, 2);
     expect_flt[0] = 6;
-    if (parse_and_eval(PARSE_SUCCESS | EVAL_SUCCESS, 1, iterations, 2, 28))
+    expect_flt[1] = 9;
+    if (parse_and_eval(PARSE_SUCCESS | EVAL_SUCCESS, 1, iterations, 2, 22))
         return 1;
 
     /* 150) edge() */
