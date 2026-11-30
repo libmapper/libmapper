@@ -44,6 +44,7 @@ int received = 0;
 int matched = 0;
 float mean_period_ms;
 float mean_abs_deviation_ms;
+int first_test = 1;
 
 mpr_time t_last = {0, 0}, t_now;
 double expected = 0;
@@ -332,14 +333,17 @@ void handler(mpr_sig sig, mpr_sig_evt event, mpr_id instance, int length,
             deviation_ms = period_ms - mean_period_ms;
             mean_abs_deviation_ms += (fabs(deviation_ms) - mean_abs_deviation_ms) * mult;
         }
-        printf("\r%d\t\t%g\t\t%g\t\t%+g\r\t\t\t\t\t\t\t\t%g", received,
-               period_ms, mean_period_ms, deviation_ms, mean_abs_deviation_ms);
+        /* clear line */
+        printf("\r\033[K");
+        printf(" %d\t%d\t%g", current_config + 1, received, period_ms);
+        printf("\r\t\t\t\t%g", mean_period_ms);
+        printf("\r\t\t\t\t\t\t%+g", deviation_ms);
+        printf("\r\t\t\t\t\t\t\t\t%g", mean_abs_deviation_ms);
         if (verbose) {
             printf("\n");
         }
         else {
             fflush(stdout);
-            printf("\r");
         }
 
         if (terminate && received == num_iterations) {
@@ -447,9 +451,11 @@ int run_test(test_config *cfg)
     /* insert period value into expression string if specified */
     snprintf(expr, 256, cfg->expr, period_sec);
 
-    printf("Configuration %d: ", cfg->test_id);
-    printf("PROC: %s", cfg->process_loc == MPR_LOC_SRC ? "src" : "dst");
-    printf("; EXPR: \"%s\"\n", expr);
+    if (verbose) {
+        printf("Configuration %d: ", cfg->test_id);
+        printf("PROC: %s", cfg->process_loc == MPR_LOC_SRC ? "src" : "dst");
+        printf("; EXPR: \"%s\"\n", expr);
+    }
 
     map = mpr_map_new(1, &sendsig, 1, &recvsig);
     if (!map)
@@ -509,7 +515,12 @@ int run_test(test_config *cfg)
     mpr_time_set(&t_start, MPR_NOW);
     t_last = t_start;
 
-    printf("\rreceived\tinterval\tavg period\tdeviation\tavg abs deviation\n");
+    if (verbose)
+        printf("\rreceived\tinterval\tavg period\tdeviation\tavg abs deviation\n");
+    else if (first_test) {
+        printf("\rconfig\trcvd\tinterval\tavg period\tdeviation\tavg abs dev\ttime\texpected\tstatus\n");
+        first_test = 0;
+    }
 
     loop();
 
@@ -531,13 +542,19 @@ int run_test(test_config *cfg)
             printf("Configuration %d: ", cfg->test_id);
             printf("PROC: %s", cfg->process_loc == MPR_LOC_SRC ? "src" : "dst");
             printf("; EXPR: \"%s\"\n", expr);
+            printf("\nCompleted in %.2fs (expected %.2fs–%.2fs)", elapsed_sec, min_expected_sec, max_expected_sec);
         }
-        printf("\nCompleted in %.2fs (expected %.2fs–%.2fs)", elapsed_sec, min_expected_sec, max_expected_sec);
+        else {
+            printf("\r\t\t\t\t\t\t\t\t\t\t%.2fs\t%.2fs–%.2fs", elapsed_sec, min_expected_sec, max_expected_sec);
+        }
 
         result = elapsed_sec < min_expected_sec || elapsed_sec > (max_expected_sec);
     }
 
-    printf(" ..... %s\x1B[0m.\n", result ? "\x1B[31mFAILED" : "\x1B[32mPASSED");
+    if (verbose)
+        printf(" ..... %s\x1B[0m.\n", result ? "\x1B[31mFAILED" : "\x1B[32mPASSED");
+    else
+        printf("\t%s\x1B[0m.\n", result ? "\x1B[31mFAILED" : "\x1B[32mPASSED");
     return result;
 }
 
