@@ -1760,10 +1760,18 @@ static mpr_map find_map(mpr_net net, const char *types, int ac, lo_arg **av, mpr
             }
             if (   ((ADD | UPDATE) & flags)
                 && mpr_obj_get_status((mpr_obj)map, 0) & (MPR_STATUS_REMOVED | MPR_STATUS_EXPIRED)) {
-                trace("restoring released map\n");
-                mpr_obj_set_status((mpr_obj)map, 0,
-                                   MPR_STATUS_ACTIVE | MPR_MAP_STATUS_READY | MPR_STATUS_REMOVED | MPR_STATUS_EXPIRED);
-                mpr_obj_set_version((mpr_obj)map, 0);
+                /* try to find version property */
+                int j;
+                for (j = i + 1; j < ac; j++) {
+                    if (MPR_STR == types[j] && 0 == strcmp(&av[j]->s, "@version"))
+                        break;
+                }
+                if (++j >= ac || MPR_INT32 != types[j] || av[j]->i > ((mpr_obj)map)->version) {
+                    trace("restoring released map\n");
+                    mpr_obj_set_status((mpr_obj)map, 0,
+                                       MPR_STATUS_ACTIVE | MPR_MAP_STATUS_READY | MPR_STATUS_REMOVED | MPR_STATUS_EXPIRED);
+                    mpr_obj_set_version((mpr_obj)map, 0);
+                }
             }
 
             return map;
@@ -2176,7 +2184,7 @@ static int handler_map_mod(const char *path, const char *types, lo_arg **av,
     mpr_loc locality = MPR_LOC_UNDEFINED;
     int i, updated;
 
-    RETURN_ARG_UNLESS(ac >= 4, 0);
+    RETURN_ARG_UNLESS(ac >= 3, 0);
     trace_net(net);
 
     map = (mpr_local_map)find_map(net, types, ac, av, MPR_LOC_ANY, FIND);
@@ -2188,20 +2196,21 @@ static int handler_map_mod(const char *path, const char *types, lo_arg **av,
     }
     RETURN_ARG_UNLESS(mpr_obj_get_status((mpr_obj)map, 0) & MPR_STATUS_ACTIVE, 0);
 
-    /* remove MPR_STATUS_REMOVED and MPR_STATUS_EXPIRED status flags if they are set */
-    mpr_obj_set_status((mpr_obj)map, 0, MPR_STATUS_REMOVED | MPR_STATUS_EXPIRED);
-
     props = mpr_msg_parse_props(ac, types, av);
-    TRACE_RETURN_UNLESS(props, 0, "  ignoring /map/modify, no properties.\n");
 
-    /* do not continue if we are not in charge of processing */
-    locality = mpr_map_get_locality((mpr_map)map);
-    if (!(locality & mpr_local_map_get_process_loc_from_msg(map, props))) {
-        trace(  "ignoring /map/modify, synced to remote peer.\n");
-        goto done;
+    /* remove MPR_STATUS_REMOVED and MPR_STATUS_EXPIRED status flags if they are set */
+    if (!(updated = mpr_obj_set_status((mpr_obj)map, 0, MPR_STATUS_REMOVED | MPR_STATUS_EXPIRED))) {
+        TRACE_RETURN_UNLESS(props, 0, "  ignoring /map/modify, no properties.\n");
+
+        /* do not continue if we are not in charge of processing */
+        locality = mpr_map_get_locality((mpr_map)map);
+        if (!(locality & mpr_local_map_get_process_loc_from_msg(map, props))) {
+            trace(  "ignoring /map/modify, synced to remote peer.\n");
+            goto done;
+        }
     }
 
-    updated = mpr_map_set_from_msg((mpr_map)map, props);
+    updated += mpr_map_set_from_msg((mpr_map)map, props);
     if (updated) {
         int num_src = mpr_map_get_num_src((mpr_map)map);
         if (MPR_LOC_BOTH != locality) {

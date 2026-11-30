@@ -41,8 +41,12 @@ MPR_INLINE static mpr_id mpr_obj_get_id(mpr_obj obj)
 MPR_INLINE static void mpr_obj_set_id(mpr_obj obj, mpr_id id)
     { obj->id = id; }
 
-MPR_INLINE static void mpr_obj_set_status(mpr_obj obj, int add, int remove)
-    { obj->status = (obj->status | add) & ~remove; }
+MPR_INLINE static int mpr_obj_set_status(mpr_obj obj, int add, int remove)
+{
+    int old = obj->status;
+    obj->status = (obj->status | add) & ~remove;
+    return old != obj->status;
+}
 
 void mpr_obj_reset_status(mpr_obj obj);
 
