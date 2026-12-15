@@ -1992,16 +1992,12 @@ int mpr_local_map_update_status(mpr_local_map map)
     return map->obj.status;
 }
 
-void mpr_local_map_activate(mpr_local_map m)
+void mpr_local_map_init_expr(mpr_local_map m)
 {
     mpr_time t_now;
     int i;
     mpr_sig dst_sig = mpr_slot_get_sig((mpr_slot)m->dst);
     mpr_value dst_val = mpr_slot_get_value(m->dst);
-
-    RETURN_UNLESS(!(mpr_obj_get_status((mpr_obj)m, 0) & MPR_STATUS_ACTIVE));
-
-    mpr_obj_set_status((mpr_obj)m, MPR_STATUS_ACTIVE, MPR_STATUS_STAGED | MPR_STATUS_REMOVED);
 
     RETURN_UNLESS(m->process_loc & m->locality);
     RETURN_UNLESS(m->expr);
@@ -2009,9 +2005,6 @@ void mpr_local_map_activate(mpr_local_map m)
     /* evaluate expression to initialise literals */
     /* TODO: use appropriate device offset here */
     mpr_time_set(&t_now, MPR_NOW);
-
-    for (i = 0; i < m->num_inst; i++) {
-    }
 
     for (i = 0; i < m->num_inst; i++) {
         int status;
@@ -2038,36 +2031,14 @@ void mpr_local_map_activate(mpr_local_map m)
         }
     }
 
+    m->is_self_timed = mpr_expr_get_manages_time(m->expr);
     m->needs_src = mpr_expr_get_needs_src(m->expr);
-
-    /* Special case: if we are the receiver and the new expression evaluates to
-     * a constant we can update immediately. */
-    /* TODO: should call handler for all instances updated through this map. */
-    if (!m->use_inst && mpr_obj_get_is_local((mpr_obj)dst_sig)) {
-        int num_src = mpr_expr_get_num_src(m->expr), i;
-        for (i = 0; i < num_src; i++) {
-            if ((m->needs_src == 0x1) || (m->needs_src & 0x1 << (i + 1))) {
-                /* source value is needed for evaluation */
-                break;
-            }
-        }
-        if (i >= num_src) {
-            trace("expression can be evaluated without source values\n");
-            /* apply update to all active destination instances */
-            mpr_value dst_val = mpr_slot_get_value(m->dst);
-            void *value = mpr_value_get_value(dst_val, i, 0);
-            mpr_local_sig_set_inst_value((mpr_local_sig)dst_sig, value, -1, &m->id_map, EXPR_UPDATE,
-                                         mpr_expr_get_manages_inst(m->expr), t_now);
-        }
-    }
 
     /* check whether each source slot is referenced and should trigger evaluation */
     for (i = 0; i < m->num_src; i++) {
         mpr_local_slot_set_is_used(m->src[i], 0 != (m->needs_src & (0x1 << (i + 1))));
         mpr_slot_set_causes_update((mpr_slot)m->src[i], mpr_expr_get_src_causes_update(m->expr, i));
     }
-
-    m->is_self_timed = mpr_expr_get_manages_time(m->expr);
 
     /* check whether expression manages recalculation scheduling */
     if ((m->is_self_timed)) {
@@ -2084,6 +2055,42 @@ void mpr_local_map_activate(mpr_local_map m)
         }
         m->t_next = MPR_NOW;
     }
+    else {
+        /* check if the expression requires source values */
+        for (i = 0; i < m->num_src; i++) {
+            if ((m->needs_src == 0x1) || (m->needs_src & 0x1 << (i + 1))) {
+                /* source value is needed for evaluation */
+                break;
+            }
+        }
+        if (i >= m->num_src) {
+            trace("expression can be evaluated without source values\n");
+            mpr_value dst_val = mpr_slot_get_value(m->dst);
+            void *value = mpr_value_get_value(dst_val, i, 0);
+
+            if (mpr_obj_get_is_local((mpr_obj)dst_sig)) {
+                /* Special case: if we are the receiver and the new expression evaluates to
+                 * a constant we can update immediately. */
+                /* apply update to all active destination instances */
+                mpr_local_sig_set_inst_value((mpr_local_sig)dst_sig, value, -1, &m->id_map, EXPR_UPDATE,
+                                             mpr_expr_get_manages_inst(m->expr), t_now);
+            }
+            else {
+                /* mark map as updated so update will be sent on next call to mpr_map_process() */
+                mpr_bitflags_set(m->updated_inst, 0);
+                m->updated = 1;
+            }
+        }
+    }
+}
+
+void mpr_local_map_activate(mpr_local_map m)
+{
+    RETURN_UNLESS(!(mpr_obj_get_status((mpr_obj)m, 0) & MPR_STATUS_ACTIVE));
+
+    mpr_obj_set_status((mpr_obj)m, MPR_STATUS_ACTIVE, MPR_STATUS_STAGED | MPR_STATUS_REMOVED);
+
+    mpr_local_map_init_expr(m);
 }
 
 /* TODO: currently we could send 2 modify messages (process at src; process at dst) at the same time
@@ -2131,8 +2138,11 @@ static int mpr_local_map_set_from_msg(mpr_local_map m, mpr_msg msg)
             /* restore original process location */
             m->process_loc = orig_loc;
         }
-        else if (0 == e)
+        else if (0 == e) {
             ++updated;
+            if (mpr_obj_get_status((mpr_obj)m, 0) & MPR_STATUS_ACTIVE)
+                mpr_local_map_init_expr(m);
+        }
     }
     else if (expr_str) {
         /* map is not ready – just store extression string for now */
