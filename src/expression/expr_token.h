@@ -226,7 +226,8 @@ static int etoken_get_arity(etoken tok)
         case TOK_VAR:
         case TOK_TT:            arity = NUM_VAR_IDXS(tok->gen.flags);           break;
         case TOK_OP:            arity = op_tbl[tok->op.idx].arity;              break;
-        case TOK_FN:            arity = fn_tbl[tok->fn.idx].arity;              break;
+        case TOK_FN:            arity = (  fn_tbl[tok->fn.idx].arity
+                                         + (tok->fn.idx == FN_PERIODIC));       break;
         case TOK_RFN:           arity = rfn_tbl[tok->fn.idx].arity;             break;
         case TOK_VFN:           arity = vfn_tbl[tok->fn.idx].arity;             break;
         case TOK_VECTORIZE:     arity = tok->fn.arity;                          break;
